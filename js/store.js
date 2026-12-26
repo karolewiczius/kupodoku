@@ -93,8 +93,9 @@ const Store=(()=>{
     const p=me(),before=rank(sum(p).xp),m=mine(p),t=m.g[e.g]||(m.g[e.g]={plays:0,wins:0,sec:0,clean:0,hard:0,top:0}),day=today();
     m.rev++;t.plays++;t.sec+=e.sec;delete p.auto;
     let out={xp:0,badges:[]};
-    if(e.won){
-      t.wins++;if(!e.hints)t.clean++;if(e.top)t.hard++;t.top=Math.max(t.top,e.pts);
+    if(e.won){t.wins++;if(!e.hints)t.clean++;if(e.top)t.hard++}
+    if(e.pts>0){ // wygrana albo jakikolwiek wynik w grze na punkty
+      t.top=Math.max(t.top,e.pts);
       p.days[day]=1;if(e.daily)p.daily[e.daily]=Math.max(p.daily[e.daily]||0,e.pts);
       out.xp=e.xp;m.xp+=e.xp;
       const list=D.tops[e.g]||(D.tops[e.g]=[]),row={id:uid(),p:p.id,name:p.name,pts:e.pts,sec:e.sec,size:e.size,lv:e.lv,seed:e.seed,hints:e.hints,at:Date.now()};
