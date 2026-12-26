@@ -184,7 +184,7 @@ const GEN=(()=>{
         else{dig(G,puz,by(4));let k=n>12?1500:4000;dig(G,puz,i=>{if(k<=0)return false;const lim={k:Math.min(400,k)},was=lim.k,ok=unique(G,puz,sol,i,lim);k-=1+was-Math.max(0,lim.k);return ok})}
         const got=lv<4?lv:grade(G,puz);
         if(!best||got>best.lv)best={size,n,reg,sol,puz,lv:got};
-        if(best.lv>=lv||tries>60)return best;
+        if(best.lv>=lv||tries>(n<11?4000:600))return best;
       }
     }
     return{BOX,rect,jigsaw,shape,logic,search,fresh,place,grade,make};
