@@ -1,0 +1,393 @@
+<!DOCTYPE html>
+<html lang="pl"><head><meta charset="utf-8">
+<title>Kupodoku</title>
+<meta name="claude:search" content="Kupodoku: a Polish sudoku logic puzzle played with toilets, poops, paper rolls, plungers and rubber ducks instead of digits. Pick any board from 4x4 to 16x16, with rectangular or irregular jigsaw blocks, and one of six difficulty levels graded by solving technique. Fill rows, columns and blocks without repeats, use notes, hints and undo, then flush the board. Pink retro bathroom tile look. Also: toilet sudoku, poop puzzle game, jigsaw sudoku.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Chango&family=Nunito:wght@600;800&display=swap">
+<style>
+:root{color-scheme:light;--bg:#f4a9b8;--line:#f9c6d0;--ink:#43200f;--cell:#fffdfb;--alt:#ffeef1;--t2:#fff1cf;--t3:#e9e2fb;--t4:#e2f3d8;--sel:#8fdcf0;--peer:#d9f3fa;--btn:#fffdfb;--rim:#43200f}
+:root[data-theme=dark]{color-scheme:dark;--bg:#5b2438;--line:#6d3047;--ink:#ffeaf0;--cell:#f7e6ea;--alt:#ecd0d8;--t2:#f0dfb4;--t3:#d8cdf0;--t4:#cfe3c4;--sel:#6cc9e2;--peer:#c4e4ee;--btn:#7d3a53;--rim:#2a0d17}
+@media(prefers-color-scheme:dark){:root:not([data-theme=light]){color-scheme:dark;--bg:#5b2438;--line:#6d3047;--ink:#ffeaf0;--cell:#f7e6ea;--alt:#ecd0d8;--t2:#f0dfb4;--t3:#d8cdf0;--t4:#cfe3c4;--sel:#6cc9e2;--peer:#c4e4ee;--btn:#7d3a53;--rim:#2a0d17}}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;min-height:100vh;color:var(--ink);font:600 16px/1.45 Nunito,system-ui,sans-serif;overflow-x:clip;
+background:linear-gradient(var(--line) 3px,transparent 3px) 0 0/56px 56px,linear-gradient(90deg,var(--line) 3px,transparent 3px) 0 0/56px 56px,var(--bg)}
+main{max-width:1000px;margin:auto;padding:18px 16px 32px;display:grid;grid-template-columns:minmax(0,1.5fr) minmax(0,1fr);gap:16px 28px;align-items:start}
+main.big{max-width:1240px;grid-template-columns:minmax(0,2fr) minmax(0,1fr)}
+header{grid-column:1/-1;display:flex;flex-wrap:wrap;gap:8px 20px;align-items:center;justify-content:space-between}
+h1{font:400 38px/1.05 Chango,Nunito,sans-serif;margin:0}
+p{margin:0}
+#wrap{overflow-x:auto}
+#board{--gap:2px;--rib:3px;display:grid;border:8px solid var(--rim);border-radius:22px;background:var(--rim);overflow:hidden;gap:var(--gap);width:100%;max-width:min(100%,calc(100vh - 110px));min-width:min(100%,320px);margin:auto;aspect-ratio:1;transition:opacity .2s}
+.big #board{--gap:1px;--rib:2px;min-width:max(min(100%,320px),var(--min))}
+.big #board.bent{--rib:3px}
+#board.busy{opacity:.35;pointer-events:none}
+#board button{border:0;border-radius:0;padding:7%;background:var(--cell);position:relative;cursor:pointer;min-height:0;display:grid;place-items:center;color:#43200f}
+#board .right{margin-right:var(--rib)}#board .down{margin-bottom:var(--rib)}
+#board .t1{background:var(--alt)}#board .t2{background:var(--t2)}#board .t3{background:var(--t3)}#board .t4{background:var(--t4)}
+#board .peer{background:var(--peer)}#board .same{background:#ffe07a}#board .sel{background:var(--sel)}
+#board .bad{background:#ff8d7a}
+#board .given::after{content:"";position:absolute;right:3px;bottom:3px;width:6px;height:6px;border-radius:50%;background:#43200f}
+.big #board .given::after{right:1px;bottom:1px;width:4px;height:4px}
+#board svg{width:100%;height:100%;display:block;pointer-events:none}
+#board .pop svg{animation:pop .25s}
+.notes{display:grid;width:100%;height:100%;pointer-events:none}
+@keyframes pop{0%{transform:scale(.3)}70%{transform:scale(1.15)}}
+@keyframes flush{to{transform:rotate(900deg) scale(0)}}
+.flush svg{animation:flush 1.5s ease-in forwards!important}
+aside{display:grid;gap:14px}
+button,select{font:800 16px/1.1 Nunito,system-ui,sans-serif;color:inherit;min-height:44px}
+aside button,header select,header button,#win button{background:var(--btn);border:3px solid var(--rim);border-radius:14px;padding:6px 12px;cursor:pointer}
+header select{max-width:100%}
+button:focus-visible,select:focus-visible{outline:4px solid #1590b5;outline-offset:-2px}
+#pad{display:grid;grid-template-columns:repeat(var(--wide),minmax(0,1fr));gap:8px}
+#pad button{background:#fffdfb;color:#43200f;display:grid;justify-items:center;gap:2px;padding:6px 0;font-size:13px}
+#pad .noted{background:#8fdcf0}
+#pad svg{width:46px;height:46px}#pad .done{opacity:.35}
+#tools{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+#tools [aria-pressed=true]{background:#8fdcf0;color:#43200f}
+.row{display:flex;gap:8px;flex-wrap:wrap}
+#stat{font-size:18px;font-weight:800;font-variant-numeric:tabular-nums}
+#win{position:fixed;inset:0;background:#0a7ea4;color:#fff;display:grid;place-content:center;justify-items:center;gap:14px;text-align:center;padding:20px;z-index:2}
+#win[hidden]{display:none}#win h2{font:400 40px/1.05 Chango,Nunito,sans-serif;margin:0}#win svg{width:min(46vw,220px)}
+#win button{background:#fff;color:#43200f;font-size:18px;padding:10px 22px}
+#pad i{font-style:normal}#pad.many span{text-align:center}#pad.many i{display:block}
+@media(max-width:1180px){#pad.many i{display:none}}
+@media(max-width:640px){main,main.big{grid-template-columns:minmax(0,1fr);padding-top:12px;gap:12px}#pad{grid-template-columns:repeat(var(--slim),minmax(0,1fr));gap:6px}#pad span{display:none}#pad svg{width:38px;height:38px}h1{font-size:32px;flex:1 1 calc(100% - 130px)}#board{max-width:100%;border-width:5px}header{gap:8px}header .row{display:contents}#new{order:1}#size,#mode{order:2;padding:6px 8px;text-overflow:ellipsis;flex:1 1 36%}#mode{flex-basis:52%}}
+@media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+</style></head><body>
+<svg id="defs" width="0" height="0" style="position:absolute" aria-hidden="true"></svg>
+<main id="main">
+<header><h1>Kupodoku</h1><div class="row"><select id="size" aria-label="Rozmiar planszy"></select><select id="mode" aria-label="Poziom trudności"></select><button id="new">Nowa gra</button></div></header>
+<div id="wrap"><div id="board" role="group" aria-label="Plansza sudoku"></div></div>
+<aside>
+<p id="stat" aria-live="off"></p>
+<div id="pad"></div>
+<div id="tools"><button id="note" aria-pressed="false">Notatki</button><button id="erase">Wytrzyj</button><button id="undo">Cofnij</button><button id="hint">Podpowiedź</button></div>
+<p id="why"></p>
+<p id="rule"></p>
+</aside>
+</main>
+<div id="win" hidden role="dialog" aria-modal="true" aria-labelledby="wt"><div id="wp"></div><h2 id="wt">Spłukane!</h2><p id="wm"></p><button id="again">Jeszcze raz</button></div>
+<script>
+{
+// Silnik Kupodoku: układ bloków, generator i ocena trudności. Działa w Workerze i na stronie.
+function engine(){
+  const rnd=k=>Math.random()*k|0;
+  const mix=a=>{for(let i=a.length-1;i>0;i--){const j=rnd(i+1);[a[i],a[j]]=[a[j],a[i]]}return a};
+  const pc=x=>{let c=0;while(x){x&=x-1;c++}return c};
+  // Prostokątne bloki [wysokość, szerokość]; rozmiary spoza listy (liczby pierwsze) mają bloki krzywe.
+  const BOX={4:[2,2],6:[2,3],8:[2,4],9:[3,3],10:[2,5],12:[3,4],14:[2,7],15:[3,5],16:[4,4]};
+  const rect=n=>{const[h,w]=BOX[n];return Array.from({length:n*n},(_,i)=>((i/n|0)/h|0)*(n/w)+(i%n/w|0))};
+  const near=(i,n)=>{const o=[];if(i>=n)o.push(i-n);if(i<n*n-n)o.push(i+n);if(i%n)o.push(i-1);if(i%n<n-1)o.push(i+1);return o};
+  // Krzywe bloki: zaczyna od rzędów i zamienia pola sąsiadów, pilnując spójności i zwartych kształtów.
+  function jigsaw(n){
+    const N=n*n,g=Array.from({length:N},(_,i)=>i/n|0),nb=g.map((_,i)=>near(i,n));
+    const whole=k=>{const s=g.indexOf(k),seen=new Set([s]),q=[s];while(q.length)for(const j of nb[q.pop()])if(g[j]===k&&!seen.has(j)){seen.add(j);q.push(j)}return seen.size===n};
+    const edge=i=>nb[i].reduce((c,j)=>c+(g[j]!==g[i]),0);
+    for(let t=0,T=2.2;t<N*60;t++,T=Math.max(.45,T*.9995)){
+      const a=rnd(N),b=nb[a][rnd(nb[a].length)],A=g[a],B=g[b];if(A===B)continue;
+      const opts=[];for(let x=0;x<N;x++)if(g[x]===B&&nb[x].some(j=>g[j]===A&&j!==a))opts.push(x);
+      if(!opts.length)continue;
+      const x=opts[rnd(opts.length)],adj=nb[a].includes(x)?1:0,was=edge(a)+edge(x)-(adj&&g[a]!==g[x]?1:0);
+      g[a]=B;g[x]=A;
+      const d=edge(a)+edge(x)-(adj&&g[a]!==g[x]?1:0)-was;
+      if((d>0&&Math.random()>Math.exp(-d/T))||!whole(A)||!whole(B)){g[a]=A;g[x]=B}
+    }
+    // Blok leżący w jednej linii powtarzałby tylko regułę rzędu lub kolumny.
+    for(let k=0;k<n;k++){const a=g.indexOf(k),b=g.lastIndexOf(k);if(b-a===n-1&&(a/n|0)===(b/n|0)||b-a===N-n)return jigsaw(n)}
+    return g;
+  }
+  // Wszystko, co wynika z samego układu planszy.
+  function shape(n,reg){
+    const N=n*n,rows=[],cols=[],regs=[];
+    for(let k=0;k<n;k++){rows.push([]);cols.push([]);regs.push([])}
+    for(let i=0;i<N;i++){rows[i/n|0].push(i);cols[i%n].push(i);regs[reg[i]].push(i)}
+    const is=new Uint8Array(N*N),peers=[];
+    for(const h of[...rows,...cols,...regs])for(const a of h)for(const b of h)if(a!==b)is[a*N+b]=1;
+    for(let i=0;i<N;i++){const o=[];for(let j=0;j<N;j++)if(is[i*N+j])o.push(j);peers.push(o)}
+    const cross=[];
+    for(const R of regs)for(const L of[...rows,...cols]){
+      const x=R.filter(i=>L.includes(i));if(x.length>1&&x.length<n)cross.push([x,R.filter(i=>!L.includes(i)),L.filter(i=>!R.includes(i))]);
+    }
+    return{n,N,full:(1<<n)-1,rows,cols,houses:[...rows,...cols,...regs],is,peers,cross};
+  }
+  const fresh=G=>({c:new Int32Array(G.N).fill(G.full),d:new Uint8Array(G.N),left:G.N});
+  const copy=s=>({c:s.c.slice(),d:s.d.slice(),left:s.left});
+  function place(G,s,i,b){
+    if(!(s.c[i]&b))return false;
+    s.c[i]=b;s.d[i]=1;s.left--;
+    for(const p of G.peers[i])if(s.c[p]&b){s.c[p]&=~b;if(!s.c[p])return false}
+    return true;
+  }
+  // Jedyne miejsce dla rzeczy w rzędzie, kolumnie lub bloku. -1 to sprzeczność.
+  function hidden(G,s){
+    let hit=0;
+    for(const h of G.houses){
+      let one=0,two=0,have=0;
+      for(const i of h){const c=s.c[i];if(s.d[i])have|=c;else{two|=one&c;one|=c}}
+      if((one|have)!==G.full)return-1;
+      const u=one&~two&~have;
+      if(u)for(const i of h)if(!s.d[i]){const m=s.c[i]&u;if(m){if(m&(m-1)||!place(G,s,i,m))return-1;hit=1}}
+    }
+    return hit;
+  }
+  // Pole, w którym mieści się już tylko jedna rzecz.
+  function naked(G,s){
+    let hit=0;
+    for(let i=0;i<G.N;i++)if(!s.d[i]&&!(s.c[i]&(s.c[i]-1))){if(!place(G,s,i,s.c[i]))return-1;hit=1}
+    return hit;
+  }
+  function locked(G,s){
+    let hit=0;const c=s.c;
+    for(const[x,a,b]of G.cross){
+      let mx=0,ma=0,mb=0;for(const i of x)mx|=c[i];for(const i of a)ma|=c[i];for(const i of b)mb|=c[i];
+      const p=mx&~ma&mb,q=mx&~mb&ma;
+      if(p){hit=1;for(const i of b)c[i]&=~p}
+      if(q){hit=1;for(const i of a)c[i]&=~q}
+    }
+    return hit;
+  }
+  // Pary i trójki: k pól z k rzeczami oraz k rzeczy w k polach.
+  function subsets(G,s,k){
+    let hit=0;const c=s.c;
+    const pick=(a,use)=>{const go=(f,u,m)=>{if(m===k){if(pc(u)===k)use(u);return}for(let x=f;x<a.length;x++){const w=u|a[x];if(pc(w)<=k)go(x+1,w,m+1)}};go(0,0,0)};
+    for(const h of G.houses){
+      const open=h.filter(i=>!s.d[i]);if(open.length<=k)continue;
+      pick(open.map(i=>c[i]).filter(m=>pc(m)<=k),u=>{
+        if(open.filter(i=>!(c[i]&~u)).length!==k)return;
+        for(const i of open)if(c[i]&~u&&c[i]&u){c[i]&=~u;hit=1}
+      });
+      const at=[];let all=0;for(const i of open)all|=c[i];
+      for(let v=0;v<G.n;v++)if(all>>v&1){let m=0;open.forEach((i,x)=>{if(c[i]>>v&1)m|=1<<x});at.push([v,m])}
+      pick(at.map(a=>a[1]).filter(m=>pc(m)<=k),u=>{
+        let vs=0,q=0;for(const[v,m]of at)if(m&&!(m&~u)){vs|=1<<v;q++}
+        if(q!==k)return;
+        open.forEach((i,x)=>{if(u>>x&1&&c[i]&~vs&&c[i]&vs){c[i]&=vs;hit=1}});
+      });
+    }
+    return hit;
+  }
+  function xwing(G,s){
+    let hit=0;const{n}=G,c=s.c;
+    for(let v=0;v<n;v++)for(const[A,B]of[[G.rows,G.cols],[G.cols,G.rows]]){
+      const m=A.map(l=>l.reduce((q,i,x)=>q|(!s.d[i]&&c[i]>>v&1)<<x,0));
+      for(let a=0;a<n;a++)if(pc(m[a])===2)for(let b=a+1;b<n;b++)if(m[a]===m[b])
+        for(let x=0;x<n;x++)if(m[a]>>x&1)B[x].forEach((i,y)=>{if(y!==a&&y!==b&&!s.d[i]&&c[i]>>v&1){c[i]&=~(1<<v);hit=1}});
+    }
+    return hit;
+  }
+  function xywing(G,s){
+    let hit=0;const c=s.c,{N,is}=G,two=[];
+    for(let i=0;i<N;i++)if(!s.d[i]&&pc(c[i])===2)two.push(i);
+    for(const p of two){
+      const w=two.filter(q=>is[p*N+q]&&pc(c[q]&c[p])===1&&pc(c[q])===2);
+      for(let a=0;a<w.length;a++)for(let b=a+1;b<w.length;b++){
+        const q=w[a],r=w[b],z=c[q]&c[r]&~c[p];
+        if(pc(c[p])!==2||pc(z)!==1||(c[q]|c[r])!==(c[p]|z)||pc(c[q])!==2||pc(c[r])!==2||(c[q]&c[p])===(c[r]&c[p]))continue;
+        for(const i of G.peers[q])if(i!==p&&!s.d[i]&&is[r*N+i]&&c[i]&z){c[i]&=~z;hit=1}
+      }
+    }
+    return hit;
+  }
+  // Rozwiązuje jak człowiek. Szczebel: 1 jedyne miejsce, 2 jedyna rzecz, 3 pary i wykluczanie, 4 trójki i skrzydła.
+  // Zwraca najwyższy użyty szczebel albo 0, gdy utknie. Z polem `stop` kończy, gdy tylko je odgadnie.
+  function logic(G,puz,rung,stop=-1){
+    const s=fresh(G);let top=1;
+    for(let i=0;i<G.N;i++)if(puz[i]&&!place(G,s,i,1<<puz[i]-1))return 0;
+    while(s.left){
+      let r=hidden(G,s);
+      if(!r&&rung>1){r=naked(G,s);if(r>0)top=Math.max(top,2)}
+      if(r<0)return 0;
+      if(stop>=0&&s.d[stop])return top;
+      if(r)continue;
+      if(rung>2&&(locked(G,s)||subsets(G,s,2))){top=Math.max(top,3);continue}
+      if(rung>3&&(subsets(G,s,3)||xwing(G,s)||xywing(G,s))){top=4;continue}
+      return 0;
+    }
+    return top;
+  }
+  // Przeszukiwanie z nawrotami. Zwraca planszę, null (brak rozwiązań) albo undefined (przekroczony limit).
+  function search(G,s,lim){
+    const go=s=>{
+      for(let r=1;r&&s.left;){r=hidden(G,s);if(!r)r=naked(G,s);if(r<0)return null}
+      if(!s.left)return s;
+      if(--lim.k<0)return undefined;
+      let best=-1,m=99;for(let i=0;i<G.N;i++)if(!s.d[i]){const p=pc(s.c[i]);if(p<m){m=p;best=i;if(p===2)break}}
+      const o=[];for(let v=0;v<G.n;v++)if(s.c[best]>>v&1)o.push(1<<v);
+      for(const b of mix(o)){const t=copy(s);if(place(G,t,best,b)){const z=go(t);if(z!==null)return z}}
+      return null;
+    };
+    return go(s);
+  }
+  const fill=G=>{const z=search(G,fresh(G),{k:G.N*2});return z?Array.from(z.c,b=>32-Math.clz32(b)):null};
+  // Bez pola i jest nadal jedno rozwiązanie, gdy nie da się tam wstawić nic innego.
+  function unique(G,puz,sol,i,k){
+    const s=fresh(G);
+    for(let j=0;j<G.N;j++)if(puz[j]&&j!==i&&!place(G,s,j,1<<puz[j]-1))return false;
+    s.c[i]&=~(1<<sol[i]-1);if(!s.c[i])return true;
+    return search(G,s,{k})===null;
+  }
+  function dig(G,puz,test,min=0){
+    let left=puz.filter(Boolean).length,hit=0;
+    for(const i of mix([...puz.keys()])){
+      if(left<=min)break;if(!puz[i])continue;
+      const v=puz[i];puz[i]=0;if(test(i,v)){left--;hit++}else puz[i]=v;
+    }
+    return hit;
+  }
+  // Poziom gotowej planszy według najtrudniejszej potrzebnej techniki: 3 lub mniej, 4, 5 albo 6.
+  const grade=(G,puz)=>{const t=logic(G,puz,4);return t===0?6:t<3?3:t+1};
+  function make(size,lv,ms=6000){
+    const n=parseInt(size),bent=!BOX[n]||/j/.test(size),end=Date.now()+ms;let best=null;
+    for(;;){
+      let reg,G,sol;
+      do{reg=bent?jigsaw(n):rect(n);G=shape(n,reg);for(let t=0;t<8&&!sol;t++)sol=fill(G)}while(!sol);
+      const puz=[...sol],by=r=>i=>logic(G,puz,r,i)>0;
+      if(lv===1)dig(G,puz,by(1),Math.round(G.N*.56));
+      else if(lv===2)dig(G,puz,by(2),Math.round(G.N*.46));
+      else if(lv===3)dig(G,puz,by(2));
+      else if(lv===4){dig(G,puz,by(2));dig(G,puz,by(3))}
+      else if(lv===5){dig(G,puz,by(3));dig(G,puz,by(4))}
+      else{dig(G,puz,by(4));const t=Date.now()+ms/3;dig(G,puz,(i,v)=>Date.now()<t&&unique(G,puz,sol,i,400))}
+      const got=lv<4?lv:grade(G,puz);
+      if(!best||got>best.lv)best={size,n,reg,sol,puz,lv:got};
+      if(best.lv>=lv||Date.now()>end)return best;
+    }
+  }
+  return{BOX,rect,jigsaw,shape,logic,search,fresh,place,grade,make};
+}
+const E=engine();
+const $=i=>document.getElementById(i),K='stroke="#43200f" stroke-width="4" stroke-linejoin="round" stroke-linecap="round"';
+const eyes=(x,y)=>`<g fill="#43200f"><circle cx="${x-9}" cy="${y}" r="4"/><circle cx="${x+9}" cy="${y}" r="4"/></g><path d="M${x-7} ${y+8}q7 8 14 0" fill="none" ${K}/>`;
+// Zapisane gry trzymają numery rzeczy, więc nowe dopisuj tylko na końcu.
+const A=[
+['Kibel',`<g ${K}><rect x="26" y="8" width="48" height="34" rx="6" fill="#fff"/><path d="M36 70h28l5 23H31z" fill="#bfe6f2"/><path d="M15 46h70q0 32-35 32T15 46z" fill="#fff"/><ellipse cx="50" cy="46" rx="35" ry="10" fill="#4fc0e0"/><path d="M58 18h8"/></g>`],
+['Kupa',`<path d="M50 7q18 10 10 23 18 1 15 19 17 3 15 21-2 20-22 20H31Q11 90 10 71q-1-17 15-21-3-17 14-20 14-4 11-23z" fill="#9a5a2c" ${K}/><path d="M30 50q20 8 38-3" fill="none" stroke="#6f3b18" stroke-width="4" stroke-linecap="round"/>${eyes(50,66)}`],
+['Papier',`<g ${K}><path d="M52 26h36v64l-9-6-9 6-9-6-9 6z" fill="#ffd3e0"/><rect x="14" y="14" width="60" height="48" rx="6" fill="#ffd3e0"/><ellipse cx="24" cy="38" rx="14" ry="24" fill="#fff"/><ellipse cx="24" cy="38" rx="5" ry="9" fill="#b98352"/></g>`],
+['Przepychacz',`<g ${K}><rect x="44" y="6" width="12" height="54" rx="5" fill="#f2c078"/><path d="M50 50q28 0 30 32H20q2-32 30-32z" fill="#e8382f"/><rect x="12" y="80" width="76" height="13" rx="6" fill="#b81f1a"/></g>`],
+['Szczotka',`<g ${K}><rect x="44" y="5" width="12" height="46" rx="6" fill="#2f63d8"/><rect x="27" y="44" width="46" height="44" rx="20" fill="#7fb0ff"/><path d="M27 58H16M27 72H16M73 58h11M73 72h11M40 88v8M60 88v8M40 58l20 14M60 58L40 72"/></g>`],
+['Kaczka',`<g ${K}><path d="M12 56q14 6 26 0-12-10-10-25Q31 9 52 9t23 22q1 14-9 23 24 2 22 20-3 19-34 19-40 0-42-37z" fill="#ffd21f"/><path d="M73 28l20 5-19 9z" fill="#ff8a1f"/><path d="M42 68q14 14 28 0" fill="none"/></g><circle cx="58" cy="28" r="5" fill="#43200f"/>`],
+['Mydło',`<g ${K}><rect x="9" y="42" width="82" height="46" rx="20" fill="#a06be0"/><rect x="25" y="53" width="50" height="22" rx="10" fill="#c9a4f5"/><circle cx="32" cy="24" r="12" fill="#e9dcff"/><circle cx="62" cy="17" r="9" fill="#e9dcff"/><circle cx="77" cy="32" r="6" fill="#e9dcff"/></g>`],
+['Mucha',`<g ${K}><ellipse cx="26" cy="42" rx="20" ry="12" transform="rotate(30 26 42)" fill="#d8f0f5"/><ellipse cx="74" cy="42" rx="20" ry="12" transform="rotate(-30 74 42)" fill="#d8f0f5"/><ellipse cx="50" cy="62" rx="19" ry="29" fill="#3f4a55"/><path d="M33 58h34M33 72h34"/><circle cx="38" cy="25" r="13" fill="#e8382f"/><circle cx="62" cy="25" r="13" fill="#e8382f"/></g>`],
+['Gacie',`<g ${K}><path d="M9 24h82l-5 28q-24 2-27 30H41Q38 54 14 52z" fill="#ff8a1f"/><path d="M9 24h82l-2 11H11z" fill="#fff"/></g><g fill="#fff"><circle cx="32" cy="46" r="4"/><circle cx="50" cy="54" r="4"/><circle cx="68" cy="46" r="4"/></g>`],
+['Smrodek',`<path d="M27 88Q8 87 8 70q0-13 12-17-3-19 15-23 5-18 22-16 17 2 19 19 17 3 16 20 2 5 1 17-3 18-22 18z" fill="#a4d82c" ${K}/><path d="M32 40q8-8 15-3" fill="none" stroke="#6f9a12" stroke-width="4" stroke-linecap="round"/>${eyes(50,58)}`],
+['Rura',`<g ${K}><path d="M20 22h27v22q0 7 7 7h24v28H48Q20 79 20 51z" fill="#b4c0cc"/><rect x="12" y="9" width="43" height="16" rx="4" fill="#74838f"/><rect x="75" y="43" width="16" height="44" rx="4" fill="#74838f"/><path d="M31 36v15q0 17 17 17"/></g>`],
+['Gazeta',`<g ${K}><path d="M74 34h16v44q0 10-9 10H66z" fill="#d9c27a"/><path d="M10 12h64v66q0 10 8 10H22q-12 0-12-12z" fill="#fff3c4"/><path d="M22 26h40v7H22z" fill="#43200f"/><path d="M22 47h16v14H22z" fill="#8a7440"/><path d="M50 47h12M50 60h12M22 74h40"/></g>`],
+['Wiadro',`<g ${K}><path d="M18 38Q20 7 50 7t32 31" fill="none"/><path d="M13 38h74l-10 53H23z" fill="#12b5a0"/><ellipse cx="50" cy="38" rx="37" ry="9" fill="#0a6f64"/><path d="M20 66h60" stroke="#fff"/></g>`],
+['Spray',`<g ${K}><rect x="34" y="38" width="46" height="54" rx="7" fill="#e0248c"/><path d="M38 38q2-13 19-13t19 13z" fill="#ff9dd2"/><rect x="48" y="9" width="18" height="16" rx="3" fill="#fff"/><path d="M37 11 23 5M35 18H16M37 25l-14 6"/><circle cx="57" cy="65" r="11" fill="#fff"/></g>`],
+['Skarpeta',`<g ${K}><path d="M40 7h38v47q0 10-9 17L44 89q-13 9-24-2t0-23l20-16z" fill="#24408f"/><path d="M40 7h38v16H40z" fill="#fff"/><path d="M26 58l22 26-4 5q-13 9-24-2t0-23z" fill="#fff"/></g><path d="M43 35h32" stroke="#fff" stroke-width="5"/>`],
+['Fasolka',`<g ${K}><path d="M30 13q24-8 28 14 2 15 16 17 20 4 16 25-6 24-32 22Q14 85 12 44 12 19 30 13z" fill="#8b1538"/></g><path d="M25 38q0-12 11-14M28 56q6 14 18 20" fill="none" stroke="#e79ab1" stroke-width="6" stroke-linecap="round"/>`]];
+$('defs').innerHTML=A.map((a,x)=>`<symbol id="s${x+1}" viewBox="0 0 100 100">${a[1]}</symbol>`).join('');
+const pic=v=>`<svg viewBox="0 0 100 100" aria-hidden="true"><use href="#s${v}"/></svg>`;
+const KEY='123456789ABCDEFG';
+const LV=[
+['Siku','bardzo łatwe','wystarczy szukać jedynego miejsca dla danej rzeczy.'],
+['Kupka','łatwe','więcej pustych pól. Czasem trzeba zauważyć, że w pole pasuje już tylko jedna rzecz.'],
+['Kupa','średnie','te same sposoby co w Kupce, ale zniknęło każde pole startowe, które dało się zabrać.'],
+['Klocek','trudne','trzeba wykluczać parami i na styku bloku z linią. Bez notatek będzie ciężko.'],
+['Zator','bardzo trudne','potrzebne są trójki, X-wing albo XY-wing.'],
+['Szambo','ekstremalne','nie wystarczą nawet trójki, X-wing i XY-wing. Zostają łańcuchy albo próby.']];
+const EVEN=['4','6','8','9','10','12','14','15','16'],BENT=['5','7','9j','11','13'];
+const name=s=>{const n=parseInt(s);return`${n}×${n}${BENT.includes(s)?' krzywe':''}`};
+const top=s=>s==='4'?3:6; // na 4×4 trudniejsze techniki nigdy nie są potrzebne
+$('size').innerHTML=[['Równe bloki',EVEN],['Krzywe bloki',BENT]].map(([l,a])=>`<optgroup label="${l}">${a.map(s=>`<option value="${s}">${name(s)}</option>`).join('')}</optgroup>`).join('');
+let S,G,tint=[],sel=0,noting=false,pop=-1,flushing=0,busy=false,job=null,turn=0;
+// Odcienie bloków: szachownica dla równych, a dla krzywych sąsiednie bloki dostają różne kolory.
+function tints(){
+  const{n,reg}=S,b=!BENT.includes(S.size)&&E.BOX[n];
+  if(b)return reg.map((_,i)=>((i/n|0)/b[0]|0)%2^(i%n/b[1]|0)%2);
+  const by=Array.from({length:n},()=>new Set());
+  reg.forEach((r,i)=>{for(const j of[i%n<n-1?i+1:i,i+n<n*n?i+n:i])if(reg[j]!==r){by[r].add(reg[j]);by[reg[j]].add(r)}});
+  let best=[],low=99;
+  for(let t=0;t<60&&low>3;t++){
+    const c=Array(n).fill(-1);
+    for(const r of[...by.keys()].sort(()=>Math.random()-.5)){let k=0;while([...by[r]].some(q=>c[q]===k))k++;c[r]=k}
+    if(Math.max(...c)<low){low=Math.max(...c);best=c}
+  }
+  return reg.map(r=>Math.min(best[r],4));
+}
+function show(){G=E.shape(S.n,S.reg);tint=tints();sel=Math.max(0,S.val.indexOf(0));noting=false;flushing=0;$('win').hidden=true;draw()}
+const code=URL.createObjectURL(new Blob([`const E=(${engine})();onmessage=e=>postMessage(E.make(...e.data))`],{type:'text/javascript'}));
+function make(size,lv){
+  lv=Math.min(lv,top(size));levels(size,lv);$('size').value=size;
+  const me=++turn;busy=true;$('board').classList.add('busy');$('stat').textContent='Napełniam spłuczkę…';
+  const done=r=>{
+    if(me!==turn)return;
+    job?.terminate();job=null;busy=false;
+    S={...r,want:lv,val:[...r.puz],notes:r.puz.map(()=>[]),sec:0,hints:0,undo:[],won:false};show();save();
+  };
+  const here=()=>setTimeout(()=>me===turn&&done(E.make(size,lv)),30);
+  job?.terminate();job=null;
+  try{job=new Worker(code);job.onmessage=e=>done(e.data);job.onerror=e=>{e.preventDefault();here()};job.postMessage([size,lv])}catch{here()}
+}
+function levels(size,lv){$('mode').innerHTML=LV.slice(0,top(size)).map((l,x)=>`<option value="${x+1}">${l[0]} (${l[1]})</option>`).join('');$('mode').value=lv}
+const save=()=>{try{localStorage.setItem('kupodoku',JSON.stringify(S))}catch{}};
+const time=()=>`${S.sec/60|0}:${String(S.sec%60).padStart(2,'0')}`;
+const left=()=>S.val.filter(v=>!v).length;
+const stat=()=>$('stat').textContent=`Czas ${time()}, zostało ${left()} pól`;
+function draw(){
+  const{n,val,puz,notes,reg,size,lv}=S,b=$('board'),had=b.contains(document.activeElement),N=n*n,bent=BENT.includes(size);
+  const nc=n<5?2:n<10?3:4,nr=Math.ceil(n/nc),grid=(r,c)=>`grid-template:repeat(${r},minmax(0,1fr))/repeat(${c},minmax(0,1fr))`;
+  $('main').className=n>10?'big':'';
+  b.style.gridTemplate=`repeat(${n},minmax(0,1fr))/repeat(${n},minmax(0,1fr))`;b.style.setProperty('--min',n*28+'px');
+  b.className=[bent&&'bent',flushing&&'flush',busy&&'busy'].filter(Boolean).join(' ');
+  b.innerHTML=val.map((v,i)=>{
+    const r=i/n|0,c=i%n,bad=v&&G.peers[i].some(j=>val[j]===v),
+    k=[tint[i]&&'t'+tint[i],c<n-1&&reg[i+1]!==reg[i]&&'right',r<n-1&&reg[i+n]!==reg[i]&&'down',puz[i]&&'given',G.is[sel*N+i]&&'peer',v&&v===val[sel]&&'same',i===sel&&'sel',bad&&'bad',i===pop&&'pop'].filter(Boolean).join(' ');
+    return`<button data-i="${i}" class="${k}" tabindex="${i===sel?0:-1}" aria-label="Wiersz ${r+1}, kolumna ${c+1}, blok ${reg[i]+1}: ${v?A[v-1][0]:'puste'}${bad?', powtórka':''}">${v?pic(v):notes[i].length?`<span class="notes" style="${grid(nr,nc)}">${Array.from({length:n},(_,x)=>notes[i].includes(x+1)?pic(x+1):'<i></i>').join('')}</span>`:''}</button>`}).join('');
+  pop=-1;if(had)b.children[sel].focus({preventScroll:true});
+  const pad=$('pad');pad.className=n>9?'many':'';pad.style.setProperty('--wide',n<5?2:n<10?3:4);pad.style.setProperty('--slim',n<7?n:n<9?4:n<11?5:6);
+  pad.innerHTML=A.slice(0,n).map((a,x)=>{const on=notes[sel].includes(x+1);return`<button data-v="${x+1}" class="${val.filter(v=>v===x+1).length>=n?'done':''}${on?' noted':''}" title="${a[0]}" aria-label="${a[0]}, klawisz ${KEY[x]}${on?', w notatkach pola':''}">${pic(x+1)}<span>${KEY[x]} <i>${a[0]}</i></span></button>`}).join('');
+  $('note').setAttribute('aria-pressed',noting);$('undo').disabled=!S.undo.length;
+  $('why').textContent=S.old?'Ta gra pochodzi z poprzedniej wersji, więc jej poziom jest przybliżony.':`${S.want>lv?`Tym razem wyszło łatwiej niż ${LV[S.want-1][0]}. `:''}${LV[lv-1][0]}: ${LV[lv-1][2]}`;
+  const h=E.BOX[n];
+  $('rule').textContent=`W każdym rzędzie, kolumnie i ${bent?'krzywym bloku (jeden odcień, gruba ramka)':`bloku ${h[0]}×${h[1]}`} każda z ${n} rzeczy trafia się dokładnie raz. Kropka w rogu oznacza pole startowe. Czerwone pole to powtórka.`;
+  $('size').value=size;levels(size,lv);if(!busy)stat();
+}
+function push(){S.undo.push([[...S.val],S.notes.map(a=>[...a])]);if(S.undo.length>100)S.undo.shift()}
+function put(v,hint){
+  if(busy||S.won||S.puz[sel])return;
+  if(!v&&!S.val[sel]&&!S.notes[sel].length)return;
+  push();
+  if(noting&&v&&!hint){if(S.val[sel])S.val[sel]=0;const a=S.notes[sel],x=a.indexOf(v);x<0?a.push(v):a.splice(x,1)}
+  else{S.val[sel]=S.val[sel]===v&&!hint?0:v;S.notes[sel]=[];if(S.val[sel]){pop=sel;for(const j of G.peers[sel])S.notes[j]=S.notes[j].filter(x=>x!==v)}}
+  if(S.val.every((x,i)=>x===S.sol[i])){const g=S;S.won=true;flushing=1;draw();save();setTimeout(()=>S===g&&!busy&&win(),matchMedia('(prefers-reduced-motion:reduce)').matches?0:1500);return}
+  draw();save();
+}
+function win(){$('wp').innerHTML=pic(1);$('wm').textContent=`${name(S.size)}, ${LV[S.lv-1][0]}. Czas ${time()}. Podpowiedzi: ${S.hints}.`;$('win').hidden=false;$('again').focus()}
+const go=i=>{sel=i;draw();const c=$('board').children[sel];c.focus({preventScroll:true});if(S.n>10)c.scrollIntoView({block:'nearest',inline:'nearest'})};
+$('board').onclick=e=>{const b=e.target.closest('[data-i]');if(b&&!busy)go(+b.dataset.i)};
+$('pad').onclick=e=>{const b=e.target.closest('[data-v]');if(b)put(+b.dataset.v)};
+$('note').onclick=()=>{if(!S)return;noting=!noting;draw()};
+$('erase').onclick=()=>put(0);
+const undo=()=>{if(busy||S.won||!S.undo.length)return;[S.val,S.notes]=S.undo.pop();draw();save()};
+$('undo').onclick=undo;
+$('hint').onclick=()=>{
+  if(busy||S.won)return;
+  if(S.val[sel]===S.sol[sel]){const w=S.val.findIndex((v,i)=>v!==S.sol[i]);if(w<0)return;sel=w}
+  S.hints++;put(S.sol[sel],true)};
+const deal=()=>make($('size').value,+$('mode').value);
+$('new').onclick=$('again').onclick=$('size').onchange=$('mode').onchange=deal;
+addEventListener('keydown',e=>{
+  if(!S||busy||e.target.tagName==='SELECT'||!$('win').hidden)return;
+  const n=S.n,m={ArrowLeft:sel%n?-1:0,ArrowRight:sel%n<n-1?1:0,ArrowUp:sel>=n?-n:0,ArrowDown:sel<n*n-n?n:0},v=e.key.length===1?KEY.indexOf(e.key.toUpperCase())+1:0;
+  if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='z'){e.preventDefault();undo();return}
+  if(e.ctrlKey||e.metaKey||e.altKey)return;
+  if(e.key in m){e.preventDefault();go(sel+m[e.key])}
+  else if(v>=1&&v<=n)put(v);
+  else if(['Backspace','Delete','0'].includes(e.key))put(0);
+  else if(e.key.toLowerCase()==='n'){noting=!noting;draw()}
+});
+setInterval(()=>{if(S&&!S.won&&!busy&&!document.hidden){S.sec++;stat();if(S.sec%5===0)save()}},1000);
+// Gry sprzed wersji z rozmiarami miały tylko pole mode, np. "9-33", i zawsze równe bloki.
+const adopt=s=>s&&s.sol?s.reg?s:{...s,size:String(s.n),reg:E.rect(s.n),lv:{'6-16':1,'9-40':2,'9-33':3,'9-27':5}[s.mode]||3,old:true}:null;
+const start=d=>{
+  let s=d&&d.S;
+  if(!s)try{s=JSON.parse(localStorage.getItem('kupodoku'))}catch{}
+  s=adopt(s);
+  if(s&&!s.won){S=s;show()}else s?make(s.size,s.lv):make('6',1);
+};
+const hot=window.claude?.hot;hot?.snapshot?.(()=>({S}));
+hot?.ready?hot.ready(start):start(hot?.data??{});
+}
+</script></body></html>
