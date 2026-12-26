@@ -133,14 +133,17 @@ B.addEventListener('click',e=>{const i=spot(e);if(skip){skip=false;return}if(i<0
 B.addEventListener('contextmenu',e=>{if(!C||!GAMES[C.g].alt)return;e.preventDefault();const i=spot(e);if(i>=0&&!GAMES[C.g].paint&&!hold)tap(i,true)});
 B.addEventListener('pointerdown',e=>{
   if(!C||busy||C.over)return;const g=GAMES[C.g],i=spot(e);skip=false;clearTimeout(hold);hold=0;
-  if(g.paint&&i>=0){e.preventDefault();const k=g.stroke(C.p,C.s,C.u,i,e.button===2);drag={k,was:strip(C.s),last:-1};C.u.sel=i;paint(i);return}
+  if(g.paint&&i>=0){e.preventDefault();const k=g.stroke(C.p,C.s,C.u,i,e.button===2);drag={k,was:strip(C.s),x:e.clientX,y:e.clientY};paint([i]);return}
   if(g.move){drag={x:e.clientX,y:e.clientY,id:e.pointerId};if(g.dpad||g.swipe)return}
   if(g.alt&&e.pointerType==='touch'&&i>=0)hold=setTimeout(()=>{skip=true;tap(i,true);hold=1},430);
 });
-function paint(i){if(drag.last===i)return;drag.last=i;GAMES[C.g].brush(C.s,i,drag.k);C.u.sel=i;draw()}
+function paint(a){for(const i of a)GAMES[C.g].brush(C.s,i,drag.k);C.u.sel=a[a.length-1];draw()}
 addEventListener('pointermove',e=>{
   if(!drag||!C)return;
-  if(drag.k){const b=document.elementFromPoint(e.clientX,e.clientY)?.closest?.('#board [data-i]');if(b)paint(+b.dataset.i);return}
+  if(drag.k){ // szybki ruch przeskakuje pola, więc sprawdza całą drogę od poprzedniego punktu
+    const x=e.clientX-drag.x,y=e.clientY-drag.y,n=Math.max(1,Math.ceil(Math.hypot(x,y)/6)),hit=[];
+    for(let k=1;k<=n;k++){const b=document.elementFromPoint(drag.x+x*k/n,drag.y+y*k/n)?.closest?.('#board [data-i]'),i=b?+b.dataset.i:-1;if(i>=0&&hit[hit.length-1]!==i)hit.push(i)}
+    drag.x=e.clientX;drag.y=e.clientY;if(hit.length&&(hit.length>1||hit[0]!==C.u.sel))paint(hit);return}
   const g=GAMES[C.g];if(g.tick){const x=e.clientX-drag.x,y=e.clientY-drag.y;if(Math.max(Math.abs(x),Math.abs(y))>22){go(Math.abs(x)>Math.abs(y)?x>0?1:3:y>0?2:0);drag.x=e.clientX;drag.y=e.clientY}}
 });
 addEventListener('pointerup',e=>{
