@@ -183,14 +183,14 @@ GAMES.sokoban={
   art:()=>cover([[4,4,28,48],[2,50,34,42]],tiles(1,()=>'#ffeef1')),
   sizes:[['7','7×7'],['8','8×8'],['9','9×9'],['10','10×10']],def:['7',1],daily:['8',3],
   lv:['jedna kupa.','dwie kupy.','trzy kupy.','trzy kupy i dłuższa droga.','cztery kupy.'],dpad:true,
-  rule:p=>`Kupy można tylko pchać, po jednej naraz, nigdy ciągnąć. Najkrótsze rozwiązanie ma ${p.pushes} pchnięć. Chodź strzałkami, przeciągnięciem albo klikając pole. W razie zaklinowania użyj Cofnij.`,
+  rule:p=>`Kupy można tylko pchać, po jednej naraz, nigdy ciągnąć. Najmniej pchnięć: ${p.pushes}. Chodź strzałkami, przeciągnięciem albo klikając pole. W razie zaklinowania użyj Cofnij.`,
   par:p=>p.pushes*[6,7,8,10,12][p.lv-1],skill:(p,s)=>Math.min(1.5,1.5*p.pushes/Math.max(1,s.push)),
   init:p=>({box:[...p.boxes],man:p.man,push:0}),sel:p=>p.man,info:(p,s)=>`pchnięcia ${s.push}, najmniej ${p.pushes}`,
   draw(p,s,b,u){lay(b,p.h,p.w);b.innerHTML=p.wall.map((w,i)=>{if(w)return`<i class="wall"></i>`;const goal=p.goals.includes(i),box=s.box.includes(i),man=s.man===i;
     return`<button data-i="${i}" tabindex="-1" class="${cls('flat',(i%p.w+(i/p.w|0))%2&&'t1',goal&&box&&'ready',i===u.hint&&'hint',i===u.pop&&'pop')}" aria-label="${where(i,p.w)}: ${man?'przepychacz':box?goal?'kupa w kiblu':'kupa':goal?'kibel':'podłoga'}">${goal&&!box?art('dziura'):''}${box?pic(2):''}${man?pic(4):''}</button>`}).join('')},
   move(p,s,u,d){const e=GEN.DIR(p.w)[d],to=s.man+e,k=s.box.indexOf(to);if(p.wall[to])return;if(k>=0){const z=to+e;if(p.wall[z]||s.box.includes(z))return;s.box[k]=z;s.push++;if(p.goals.includes(z))u.pop=z}s.man=to;u.hint=-1},
   tap(p,s,u,i){const d=GEN.DIR(p.w).indexOf(i-s.man);if(d>=0)return this.move(p,s,u,d);if(!s.box.includes(i)&&GEN.reach(p.wall,new Set(s.box),s.man,p.w).seen[i]){s.man=i;u.hint=-1}},
-  ask:(p,s)=>[p,s.box,s.man],answer(p,s,u,r){if(!r||!r.length)return'Stąd już się nie da. Cofnij kilka ruchów.';const[i,d]=r[0];u.hint=i;return`Pchnij zaznaczoną kupę ${['w górę','w prawo','w dół','w lewo'][d]}. Zostało co najmniej ${r.length} pchnięć.`},
+  ask:(p,s)=>[p,s.box,s.man],answer(p,s,u,r){if(!r||!r.length)return'Stąd już się nie da. Cofnij kilka ruchów.';const[i,d]=r[0];u.hint=i;return`Pchnij zaznaczoną kupę ${['w górę','w prawo','w dół','w lewo'][d]}. Najmniej pchnięć do końca: ${r.length}.`},
   done:(p,s)=>s.box.every(b=>p.goals.includes(b))};
 
 // ---------- Gaś światło! ----------
@@ -199,12 +199,12 @@ GAMES.swiatlo={
   art:()=>cover([['zarowka',10,8,40],['zgaszona',52,8,38],['zgaszona',10,51,38],['zarowka',51,50,40]],tiles(2,i=>i%3?'#2a3160':'#ffe98a')),
   sizes:sq([3,4,5,6,7]),def:['4',1],daily:['5',3],
   lv:['kilka ruchów.','trochę ruchów.','dużo ruchów.','część kafelków jest zepsuta i niczego nie przełącza.'],
-  rule:p=>`Kliknięcie przełącza światło na polu i u czterech sąsiadów. Zgaś wszystko. Da się w ${p.best} ruchach.`,
+  rule:p=>`Kliknięcie przełącza światło na polu i u czterech sąsiadów. Zgaś wszystko. Najmniej ruchów: ${p.best}.`,
   par:p=>p.best*8+p.n*4,skill:(p,s)=>Math.min(1.5,1.5*p.best/Math.max(1,s.k)),grid:p=>[p.n,p.n],
   init:p=>({lit:[...p.lit],k:0}),sel:p=>p.hole.indexOf(0),info:(p,s)=>`ruchy ${s.k}, najmniej ${p.best}`,
   draw(p,s,b,u){lay(b,p.n,p.n);b.innerHTML=s.lit.map((v,i)=>p.hole[i]?'<i class="wall dark"></i>':cell(u,i,cls(v?'lit':'off',i===u.hint&&'hint',i===u.sel&&'cur'),art(v?'zarowka':'zgaszona'),`${where(i,p.n)}: ${v?'świeci':'zgaszone'}`)).join('')},
   tap(p,s,u,i){if(p.hole[i])return;for(const j of[i,...nb4(p)[i]])if(!p.hole[j])s.lit[j]^=1;s.k++;u.hint=-1},
-  hint(p,s,u){const o=GEN.darken(p.n,p.hole,s.lit);if(o&&o.length){u.hint=u.sel=o[0];return`Kliknij zaznaczone pole. Stąd najmniej ${o.length} ruchów.`}},
+  hint(p,s,u){const o=GEN.darken(p.n,p.hole,s.lit);if(o&&o.length){u.hint=u.sel=o[0];return`Kliknij zaznaczone pole. Najmniej ruchów do końca: ${o.length}.`}},
   done:(p,s)=>s.lit.every(x=>!x)};
 
 // ---------- Pary ----------

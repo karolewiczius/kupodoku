@@ -3,7 +3,7 @@
 <title>Kupodoku</title>
 <meta name="claude:search" content="Kupodoku: a Polish collection of 14 bathroom-themed puzzle games with toilets, poops, paper rolls and rubber ducks. Sudoku from 4x4 to 16x16, no-guess minesweeper, nonograms, pipes, sokoban, tents, queens, binary puzzles, lights out, memory, sliding tiles, 2048, snake and same-game. Every game generates numbered boards. Has a daily board, player profiles, ranks, badges and high scores. Pink retro tile look. Also: toilet sudoku, poop puzzle games.">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Chango&family=Nunito:wght@600;800&display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Chango&family=Titan+One&family=Nunito:wght@600;800&display=swap">
 <link rel="stylesheet" href="css/site.css">
 </head><body>
 <svg id="defs" width="0" height="0" style="position:absolute" aria-hidden="true"></svg>
@@ -13,8 +13,8 @@
 <nav id="nav"><a class="btn" href="#rekordy">Rekordy</a><a class="btn" id="chip" href="#gracz">Gracz</a></nav>
 <div id="opts"><select id="size" aria-label="Rozmiar planszy"></select><select id="mode" aria-label="Poziom trudności"></select><button id="new">Nowa gra</button></div>
 </header>
-<main id="start"><section id="daily"></section><section id="cards" aria-label="Gry"></section></main>
-<main id="play" hidden>
+<main id="v-start"><section id="daily"></section><section id="cards" aria-label="Gry"></section></main>
+<main id="v-play" hidden>
 <div id="wrap"><div id="board" role="group" aria-label="Plansza"></div></div>
 <aside>
 <p id="stat"></p>
@@ -27,8 +27,8 @@
 <form id="nr"><label for="seed">Numer planszy</label><input id="seed" inputmode="numeric" autocomplete="off" maxlength="9"><button>Zagraj</button></form>
 </aside>
 </main>
-<main id="rekordy" hidden></main>
-<main id="gracz" hidden></main>
+<main id="v-rekordy" hidden></main>
+<main id="v-gracz" hidden></main>
 <div id="win" hidden role="dialog" aria-modal="true" aria-labelledby="wt"><div id="wp"></div><h2 id="wt"></h2><p id="wm"></p><div id="wx"></div><div class="row"><button id="again">Następna plansza</button><button id="retry">Ta sama jeszcze raz</button><button id="leave">Wszystkie gry</button></div></div>
 <script src="js/art.js"></script>
 <script src="js/gen.js"></script>

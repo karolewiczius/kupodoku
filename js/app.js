@@ -28,18 +28,22 @@ function deal(id,size,lv,seed,daily){
   ask([id,size,lv,seed],p=>{busy=false;begin(id,size,lv,seed,p,daily)});
 }
 const ui=(g,p)=>({sel:Math.max(0,g.sel?g.sel(p):0),tool:'',pop:-1,hint:-1});
-function begin(id,size,lv,seed,p,daily){
-  const g=GAMES[id];C={g:id,size,lv:p.lv||lv,want:lv,seed,daily:daily||null,p,s:g.init(p),sec:0,hints:0,undo:[],over:false,moved:false};
-  C.u=ui(g,p);show();
+function begin(id,size,lv,seed,p,daily,keep){
+  const g=GAMES[id];C={replay:known(g,id,size,lv,seed,daily),g:id,size,lv:p.lv||lv,want:lv,seed,daily:daily||null,p,s:g.init(p),sec:0,hints:0,undo:[],over:false,moved:false};
+  Object.assign(C,keep);C.u=ui(g,p);show();
 }
+// Plansza już raz rozwiązana daje się powtórzyć, ale bez punktów i rekordów.
+function known(g,id,size,lv,seed,daily){const p=Store.me();return!g.arcade&&(!!(daily&&p.daily[daily])||(Store.data.tops[id]||[]).some(r=>r.p===p.id&&r.seed===seed&&r.size===size&&r.lv===lv))}
 const stop=()=>{timers.forEach(clearTimeout);timers=[]};
 const later=(ms,f)=>{const me=C;timers.push(setTimeout(()=>{if(C===me&&!C.over){f();draw();save();check()}},ms))};
 const api={later};
-function resume(id){
-  const c=read('kupo:g:'+id);if(!c||!c.p||!c.s||c.over)return false;
-  C=c;C.u=ui(GAMES[id],C.p);GAMES[id].wake?.(C.p,C.s);busy=false;show();return true;
+// Plansza dnia ma osobny zapis, więc nie rusza zwykłej gry w toku.
+const slot=c=>c.daily?'kupo:dzis':'kupo:g:'+c.g;
+function resume(key){
+  const c=read(key);if(!c||!c.p||!c.s||c.over||!GAMES[c.g])return false;
+  C=c;const g=GAMES[C.g];C.u=ui(g,C.p);g.wake?.(C.p,C.s);busy=false;show();return true;
 }
-function save(){if(C){const{u,...c}=C;write('kupo:g:'+C.g,{...c,undo:C.undo.slice(-30)})}}
+function save(){if(C){const{u,...c}=C;write(slot(C),{...c,undo:C.undo.slice(-30)})}}
 function show(){stop();$('win').hidden=true;say('');draw();save();check()}
 
 // ---------- Rysowanie ----------
@@ -55,7 +59,7 @@ function stat(){
 }
 function draw(){
   const g=GAMES[C.g],{p,s,u}=C,b=$('board'),had=b.contains(document.activeElement),big=!!(g.big&&g.big(p));
-  $('play').className=big?'big':'';document.body.classList.toggle('wide',big);
+  $('v-play').className=big?'big':'';document.body.classList.toggle('wide',big);
   b.className=cls('g-'+C.g,busy&&'busy',C.flush&&'flush',(g.paint||g.dpad||g.swipe)&&'grab');
   g.draw(p,s,b,u);u.pop=-1;
   if(had)b.querySelector(`[data-i="${u.sel}"]`)?.focus({preventScroll:true});
@@ -64,7 +68,7 @@ function draw(){
   $('dpad').hidden=!g.dpad;
   $('tools').innerHTML=[...(g.tools||[]).map(([k,l])=>`<button data-t="${k}" aria-pressed="${u.tool===k}">${l}</button>`),g.erase&&'<button data-a="erase">Wytrzyj</button>',!g.noUndo&&`<button data-a="undo" ${C.undo.length?'':'disabled'}>Cofnij</button>`,(g.hint||g.ask)&&'<button data-a="hint">Podpowiedź</button>',g.arcade&&'<button data-a="end">Zakończ i zapisz</button>','<button data-a="redo">Od początku</button>'].filter(Boolean).join('');
   const l=LEVELS[C.lv-1][0];
-  $('why').textContent=C.old?'Ta gra pochodzi z poprzedniej wersji, więc jej poziom jest przybliżony.':`${C.want!==C.lv?`Tym razem wyszedł inny poziom niż ${LEVELS[C.want-1][0]}. `:''}${l}: ${g.lv[C.lv-1]}`;
+  $('why').textContent=C.replay?'Powtórka znanej planszy, więc bez punktów i rekordów.':C.old?'Ta gra pochodzi z poprzedniej wersji, więc jej poziom jest przybliżony.':`${C.want!==C.lv?`Tym razem wyszedł inny poziom niż ${LEVELS[C.want-1][0]}. `:''}${l}: ${g.lv[C.lv-1]}`;
   $('rule').textContent=g.rule(p);
   if(document.activeElement!==$('seed'))$('seed').value=C.seed||'';
   options(C.g,C.size,C.lv);stat();
@@ -94,7 +98,8 @@ function points(){
   return Math.max(1,Math.round(par*(1+skill)*.85**C.hints*(C.daily?2:1)));
 }
 function settle(won){
-  const g=GAMES[C.g],pts=won||g.arcade?points():0;
+  const g=GAMES[C.g],pts=C.replay?0:won||g.arcade?points():0;
+  if(C.replay)return[0,{xp:0,badges:[]}];
   return[pts,Store.finish({g:C.g,size:C.size,lv:C.lv,won,pts,sec:C.sec,hints:C.hints,seed:C.seed,daily:won?C.daily:null,arcade:!!g.arcade,peak:g.peak?g.peak(C.s):0,top:C.lv===levelsOf(C.g,C.size).length,xp:g.arcade?g.xp(pts):Math.max(5,Math.round(pts/12))})];
 }
 // Porzucona gra na punkty też liczy się do rekordów.
@@ -102,16 +107,17 @@ function bank(){if(C&&!C.over&&C.moved&&GAMES[C.g].arcade&&points()>0){C.over=tr
 function finish(won){
   stop();C.over=true;const g=GAMES[C.g],me=C,[pts,r]=settle(won);
   if(won&&!g.arcade)C.flush=true;draw();save();
-  const open=()=>{if(C!==me||busy||$('play').hidden)return;
+  const open=()=>{if(C!==me||busy||$('v-play').hidden)return;
     const good=won||g.arcade,prize=(i,a,b)=>`<div class="prize">${i}<span>${a}<small>${b}</small></span></div>`;
     $('win').className=good?'':'lost';$('wp').innerHTML=won?(g.arcade?art('zloto'):pic(1)):g.arcade?face(Store.me().face):pic(2);
     $('wt').textContent=won?(g.arcade?'Cel osiągnięty!':'Spłukane!'):g.arcade?'Koniec gry':g.lostText;
-    $('wm').textContent=[`${g.name}, ${sizeName(C.g,C.size)}, ${LEVELS[C.lv-1][0]}`,good&&`${num(pts)} pkt`,`czas ${clock(C.sec)}`,C.hints&&`podpowiedzi: ${C.hints}`].filter(Boolean).join(' · ');
+    $('wm').textContent=[`${g.name}, ${sizeName(C.g,C.size)}, ${LEVELS[C.lv-1][0]}`,C.replay?'powtórka bez punktów':good&&`${num(pts)} pkt`,`czas ${clock(C.sec)}`,C.hints&&`podpowiedzi: ${C.hints}`].filter(Boolean).join(' · ');
     $('wx').innerHTML=[r.place===1&&prize(art('puchar'),'Nowy rekord gry','Najwyższy wynik w tabeli'),r.place>1&&prize(art('puchar'),`${r.place}. miejsce`,'w tabeli rekordów'),r.fast&&prize(art('kropla'),'Najlepszy czas','na tym rozmiarze i poziomie'),r.xp>0&&prize(art('ogien'),`+${num(r.xp)} doświadczenia`,Store.rank(Store.sum(Store.me()).xp).name),r.up&&prize(art('zloto'),`Poziom ${r.up.l}`,r.up.name),...r.badges.map(id=>{const b=Store.BADGES.find(x=>x[0]===id);return prize(face(b[1]),`Odznaka: ${b[2]}`,b[3])})].filter(Boolean).join('');
     $('win').hidden=false;$('again').focus()};
   calm()||(!won&&!g.arcade)?setTimeout(open,calm()?0:900):setTimeout(open,g.arcade?700:1400);
 }
-const again=()=>C&&begin(C.g,C.size,C.want,C.seed,C.p,C.daily);
+// Po końcu gry to powtórka znanej planszy, a w trakcie czas i podpowiedzi liczą się dalej.
+const again=()=>C&&begin(C.g,C.size,C.want,C.seed,C.p,C.daily,GAMES[C.g].arcade?{}:C.over?{replay:true}:{sec:C.sec,hints:C.hints,replay:C.replay});
 function undo(){if(!C||busy||C.over||!C.undo.length)return;C.s=JSON.parse(C.undo.pop());say('');draw();save()}
 function hint(){
   if(!C||busy||C.over)return;const g=GAMES[C.g];
@@ -156,13 +162,16 @@ $('tools').onclick=e=>{
   if(a==='erase')act((g,p,s,u)=>g.put(p,s,u,0));if(a==='undo')undo();if(a==='hint')hint();if(a==='redo'){bank();again()}
   if(a==='end'&&!C.over){if(C.moved)finish(GAMES[C.g].good(C.p,C.s));else say('Najpierw zrób jakiś ruch.')}
 };
-const redeal=()=>deal(C?C.g:location.hash.slice(1),$('size').value,+$('mode').value);
-$('new').onclick=$('size').onchange=$('mode').onchange=redeal;
-$('again').onclick=()=>deal(C.g,C.size,C.want);
+const waiting=()=>{const c=C&&C.daily&&read('kupo:g:'+C.g);return!!(c&&!c.over&&c.moved)};
+const redeal=()=>{if(C)deal(C.g,$('size').value,+$('mode').value)};
+$('size').onchange=$('mode').onchange=redeal;
+// Z planszy dnia wraca się do zwykłej gry w toku, jeśli taka czeka.
+$('new').onclick=()=>{if(waiting())location.hash=C.g;else redeal()};
+$('again').onclick=()=>{if(waiting())location.hash=C.g;else deal(C.g,C.size,C.want)};
 $('retry').onclick=again;$('leave').onclick=()=>{location.hash='start'};
 $('nr').onsubmit=e=>{e.preventDefault();const n=parseInt($('seed').value.replace(/\D/g,''),10);$('seed').blur();if(n>0)deal(C.g,$('size').value,+$('mode').value,n);else say('Wpisz numer od 1 w górę.')};
 addEventListener('keydown',e=>{
-  if(!C||busy||$('play').hidden||!$('win').hidden||/SELECT|INPUT/.test(e.target.tagName))return;
+  if(!C||busy||$('v-play').hidden||!$('win').hidden||/SELECT|INPUT/.test(e.target.tagName))return;
   const g=GAMES[C.g],arrow=['ArrowUp','ArrowRight','ArrowDown','ArrowLeft'].indexOf(e.key),k=e.key.toLowerCase();
   if((e.ctrlKey||e.metaKey)&&k==='z'){e.preventDefault();if(!g.noUndo)undo();return}
   if(e.ctrlKey||e.metaKey||e.altKey)return;
@@ -177,14 +186,14 @@ addEventListener('keydown',e=>{
   const t=(g.tools||[]).find(a=>a[2]===k);if(t)return tool(t[0]);
   if(g.key&&k.length===1)act((g,p,s,u)=>{g.key(p,s,u,k)});
 });
-setInterval(()=>{if(C&&!C.over&&!busy&&!document.hidden&&!$('play').hidden&&(!GAMES[C.g].tick||C.s.run)){C.sec++;stat();if(C.sec%5===0)save()}},1000);
+setInterval(()=>{if(C&&!C.over&&!busy&&!document.hidden&&!$('v-play').hidden&&(!GAMES[C.g].tick||C.s.run)){C.sec++;stat();if(C.sec%5===0)save()}},1000);
 document.addEventListener('visibilitychange',()=>{if(document.hidden)halt()});addEventListener('blur',halt);
 
 // ---------- Menu, rekordy, gracz ----------
 function chip(){const p=Store.me(),r=Store.rank(Store.sum(p).xp);$('chip').innerHTML=`${face(p.face)}<span>${esc(p.name)}, poziom ${r.l}</span>`}
 function home(){
-  const t=dayGame(),g=GAMES[t.id],p=Store.me(),got=p.daily[t.day],k=Store.streak(p);
-  $('daily').innerHTML=`${g.art()}<h2>Plansza dnia: ${g.name}</h2><p>${sizeName(t.id,t.size)}, ${LEVELS[t.lv-1][0]}. ${got?`Ukończona, ${num(got)} pkt.`:'Podwójne punkty.'}${k?` Seria: ${k} ${plural(k,'dzień','dni','dni')}.`:''}</p><a class="btn" href="#dzis">${got?'Zagraj ponownie':'Zagraj'}</a>`;
+  const t=dayGame(),g=GAMES[t.id],p=Store.me(),got=p.daily[t.day],k=Store.streak(p),c=read('kupo:dzis'),run=c&&c.daily===t.day&&!c.over&&c.moved;
+  $('daily').innerHTML=`${g.art()}<h2>Plansza dnia: ${g.name}</h2><p>${sizeName(t.id,t.size)}, ${LEVELS[t.lv-1][0]}. ${got?`Ukończona, ${num(got)} pkt.`:'Podwójne punkty.'}${k?` Seria: ${k} ${plural(k,'dzień','dni','dni')}.`:''}</p><a class="btn" href="#dzis">${got?'Zagraj ponownie':run?'Graj dalej':'Zagraj'}</a>`;
   $('cards').innerHTML=GAME_IDS.map(id=>{const g=GAMES[id],c=read('kupo:g:'+id),top=(Store.data.tops[id]||[])[0];
     return`<a class="card" href="#${id}" style="--c:${g.color}">${g.art()}<h3>${g.name}</h3><p>${g.desc}</p><small>${c&&!c.over&&c.moved?`W toku, ${clock(c.sec)}`:top?`Rekord ${num(top.pts)} pkt`:'Jeszcze bez rekordu'}</small></a>`}).join('');
 }
@@ -192,7 +201,7 @@ const who=(id,name)=>esc(Store.name(id)||name||'Gracz');
 function records(){
   const id=recordTab,g=GAMES[id],me=Store.me().id,top=Store.data.tops[id]||[];
   const best=Object.entries(Store.data.best).filter(([k])=>k.startsWith(id+'/')).flatMap(([k,m])=>{const[,size,lv]=k.split('/');const[[pid,r]]=Object.entries(m).sort((a,b)=>a[1].sec-b[1].sec);return[{size,lv:+lv,pid,...r}]}).sort((a,b)=>g.sizes.findIndex(s=>s[0]===a.size)-g.sizes.findIndex(s=>s[0]===b.size)||a.lv-b.lv);
-  $('rekordy').innerHTML=`<div class="chips" role="group" aria-label="Gra">${GAME_IDS.map(k=>`<button data-g="${k}" aria-pressed="${k===id}">${GAMES[k].name}</button>`).join('')}</div>
+  $('v-rekordy').innerHTML=`<div class="chips" role="group" aria-label="Gra">${GAME_IDS.map(k=>`<button data-g="${k}" aria-pressed="${k===id}">${GAMES[k].name}</button>`).join('')}</div>
 <div class="two"><section class="panel"><h2>Najwięcej punktów</h2>${top.length?`<table><thead><tr><th>Gracz</th><th>Plansza</th><th class="n">Czas</th><th class="n">Punkty</th></tr></thead><tbody>${top.map((r,x)=>`<tr class="${r.p===me?'me':''}"><td>${x+1}. ${who(r.p,r.name)}</td><td>${esc(sizeName(id,r.size))}, ${LEVELS[r.lv-1]?.[0]||''}</td><td class="n">${clock(+r.sec||0)}</td><td class="n">${num(r.pts)}</td></tr>`).join('')}</tbody></table>`:`<p>Nikt jeszcze nie ma tu wyniku. Pierwszy ukończony ${g.arcade?'przejazd':'obrazek lub plansza'} trafi na szczyt.</p>`}<div><a class="btn" href="#${id}">Zagraj w ${g.name}</a></div></section>
 ${g.arcade?'':`<section class="panel"><h2>Najlepsze czasy</h2>${best.length?`<table><thead><tr><th>Plansza</th><th>Gracz</th><th class="n">Czas</th></tr></thead><tbody>${best.map(r=>`<tr class="${r.pid===me?'me':''}"><td>${esc(sizeName(id,r.size))}, ${LEVELS[r.lv-1]?.[0]||''}</td><td>${who(r.pid,r.name)}</td><td class="n">${clock(+r.sec||0)}</td></tr>`).join('')}</tbody></table>`:'<p>Liczą się tylko plansze ukończone bez podpowiedzi.</p>'}</section>`}</div>`;
 }
@@ -200,7 +209,7 @@ let dropping=null;
 function player(){
   const p=Store.me(),s=Store.sum(p),r=Store.rank(s.xp),typing=document.activeElement===$('nick');
   if(typing)return;
-  $('gracz').innerHTML=`<section class="panel hero">${face(p.face)}<div style="display:grid;gap:10px"><label for="nick">Imię gracza</label><input id="nick" maxlength="20" autocomplete="off"><p><b>Poziom ${r.l}: ${r.name}</b></p><div class="bar" role="img" aria-label="Postęp do następnego poziomu"><i style="width:${Math.round(100*(s.xp-r.from)/(r.to-r.from))}%"></i></div><p>${num(s.xp)} z ${num(r.to)} doświadczenia do poziomu ${r.l+1}</p></div></section>
+  $('v-gracz').innerHTML=`<section class="panel hero">${face(p.face)}<div style="display:grid;gap:10px"><label for="nick">Imię gracza</label><input id="nick" maxlength="20" autocomplete="off"><p><b>Poziom ${r.l}: ${r.name}</b></p><div class="bar" role="img" aria-label="Postęp do następnego poziomu"><i style="width:${Math.round(100*(s.xp-r.from)/(r.to-r.from))}%"></i></div><p>${num(s.xp)} z ${num(r.to)} doświadczenia do poziomu ${r.l+1}</p></div></section>
 <section class="panel stats"><div><b>${num(s.wins)}</b>${plural(s.wins,'wygrana','wygrane','wygranych')}</div><div><b>${num(s.plays)}</b>${plural(s.plays,'gra','gry','gier')}</div><div><b>${long(s.sec)}</b>na tronie</div><div><b>${Store.streak(p)}</b>${plural(Store.streak(p),'dzień','dni','dni')} z rzędu</div><div><b>${Object.keys(p.daily).length}</b>${plural(Object.keys(p.daily).length,'plansza dnia','plansze dnia','plansz dnia')}</div></section>
 <section class="panel"><h2>Wygląd</h2><div class="faces" role="group" aria-label="Awatar">${FACES.map(f=>`<button data-f="${f}" aria-pressed="${f===p.face}" aria-label="${typeof f==='number'?A[f-1][0]:f==='zloto'?'Złota kupa':'Glista'}">${face(f)}</button>`).join('')}</div></section>
 <section class="panel"><h2>Odznaki: ${Object.keys(p.badges).length} z ${Store.BADGES.length}</h2><div class="badges">${Store.BADGES.map(([id,i,n,d])=>`<div class="${p.badges[id]?'':'no'}">${face(i)}<span><b>${n}</b><small>${d}</small></span></div>`).join('')}</div></section>
@@ -208,11 +217,11 @@ ${s.plays?`<section class="panel"><h2>Gry</h2><table><thead><tr><th>Gra</th><th 
 <section class="panel"><h2>Gracze</h2><div class="who">${Store.alive().map(q=>`<button class="btn" data-p="${q.id}" aria-pressed="${q.id===p.id}">${face(q.face)}${esc(q.name)}</button>`).join('')}<button data-x="add">Dodaj gracza</button></div>${dropping===p.id?`<p>Usunąć gracza ${esc(p.name)} razem z odznakami i statystykami? Tego nie da się cofnąć.</p><div class="row"><button data-x="yes">Usuń gracza</button><button data-x="no">Zostaw</button></div>`:Store.alive().length>1?'<div><button data-x="drop">Usuń tego gracza</button></div>':''}<p>Zapis: ${Store.state}.</p></section>`;
   $('nick').value=p.name;
 }
-$('rekordy').onclick=e=>{const b=e.target.closest('[data-g]');if(b){recordTab=b.dataset.g;records();$('rekordy').querySelector(`[data-g="${recordTab}"]`).focus()}};
-$('gracz').addEventListener('input',e=>{if(e.target.id==='nick'){const v=e.target.value.trim().slice(0,20);if(v)Store.edit(p=>p.name=v)}});
-$('gracz').addEventListener('focusout',e=>{if(e.target.id==='nick')setTimeout(player,0)});
-$('gracz').addEventListener('keydown',e=>{if(e.target.id==='nick'&&e.key==='Enter')e.target.blur()});
-$('gracz').onclick=e=>{
+$('v-rekordy').onclick=e=>{const b=e.target.closest('[data-g]');if(b){recordTab=b.dataset.g;records();$('v-rekordy').querySelector(`[data-g="${recordTab}"]`).focus()}};
+$('v-gracz').addEventListener('input',e=>{if(e.target.id==='nick'){const v=e.target.value.trim().slice(0,20);if(v)Store.edit(p=>p.name=v)}});
+$('v-gracz').addEventListener('focusout',e=>{if(e.target.id==='nick')setTimeout(player,0)});
+$('v-gracz').addEventListener('keydown',e=>{if(e.target.id==='nick'&&e.key==='Enter')e.target.blur()});
+$('v-gracz').onclick=e=>{
   const b=e.target.closest('button');if(!b)return;const{f,p,x}=b.dataset;
   if(f)Store.edit(q=>q.face=/^\d+$/.test(f)?+f:f);
   if(p){dropping=null;Store.pick(p)}
@@ -220,22 +229,21 @@ $('gracz').onclick=e=>{
   if(x==='drop')dropping=Store.me().id;if(x==='no')dropping=null;if(x==='yes'){const id=dropping;dropping=null;Store.drop(id)}
   player();
 };
-Store.on(()=>{chip();if(!$('start').hidden)home();if(!$('rekordy').hidden)records();if(!$('gracz').hidden)player()});
+Store.on(()=>{chip();if(!$('v-start').hidden)home();if(!$('v-rekordy').hidden)records();if(!$('v-gracz').hidden)player()});
 
 // ---------- Trasy ----------
 function route(){
   let h=location.hash.slice(1);const daily=h==='dzis',t=daily&&dayGame();if(daily)h=t.id;
   const game=GAMES[h],view=game?'play':h==='rekordy'||h==='gracz'?h:'start';
-  halt();stop();for(const v of['start','play','rekordy','gracz'])$(v).hidden=v!==view;$('win').hidden=true;
+  halt();stop();for(const v of['start','play','rekordy','gracz'])$('v-'+v).hidden=v!==view;$('win').hidden=true;
   document.body.className=game?'playing':'';$('home').hidden=view==='start';$('nav').hidden=!!game;$('opts').hidden=!game;
   $('title').textContent=game?game.name:view==='rekordy'?'Rekordy':view==='gracz'?'Gracz':'Kupodoku';
   chip();scrollTo(0,0);
   if(!game){turn++;job?.terminate();job=null;busy=false;if(view==='rekordy')records();else if(view==='gracz')player();else home();return}
   recordTab=h;
-  if(daily){const c=read('kupo:g:'+h);if(c&&!c.over&&c.daily===t.day&&resume(h))return;if(c&&!c.over&&c.moved)write('kupo:odlozona:'+h,c);C=null;deal(t.id,t.size,t.lv,t.seed,t.day);return}
-  if(resume(h)&&!(C.daily&&C.daily!==Store.today()))return;
-  const old=read('kupo:odlozona:'+h);if(old){write('kupo:g:'+h,old);try{localStorage.removeItem('kupo:odlozona:'+h)}catch{}if(resume(h))return}
-  const last=read('kupo:g:'+h);C=null;if(last&&last.size&&!last.daily)deal(h,last.size,last.want||last.lv);else deal(h,...game.def);
+  if(daily){if(read('kupo:dzis')?.daily===t.day&&resume('kupo:dzis'))return;C=null;deal(t.id,t.size,t.lv,t.seed,t.day);return}
+  if(resume('kupo:g:'+h))return;
+  const last=read('kupo:g:'+h);C=null;if(last&&last.size)deal(h,last.size,last.want||last.lv);else deal(h,...game.def);
 }
 addEventListener('hashchange',route);
 
@@ -248,7 +256,7 @@ function adopt(o){
 }
 const start=d=>{
   if(!read('kupo:stare')){adopt((d&&d.S)||read('kupodoku'));write('kupo:stare',1)}
-  if(d&&d.c&&d.c.g&&GAMES[d.c.g])write('kupo:g:'+d.c.g,d.c);
+  if(d&&d.c&&d.c.g&&GAMES[d.c.g])write(slot(d.c),d.c);
   route();Store.connect();
 };
 const hot=window.claude?.hot;hot?.snapshot?.(()=>{if(!C)return{};const{u,...c}=C;return{c:{...c,undo:C.undo.slice(-30)}}});
